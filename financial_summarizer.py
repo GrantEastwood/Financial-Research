@@ -79,8 +79,8 @@ EDGAR_BASE = "https://data.sec.gov"
 _CONTACT_EMAIL: str = ""
 
 def _headers() -> dict:
-    email = _CONTACT_EMAIL or "user@example.com"
-    return {"User-Agent": f"FinancialSummarizer/1.0 {email}"}
+    email = _CONTACT_EMAIL or "granteastwood7@gmail.com"
+    return {"User-Agent": f"Grant Eastwood Financial Research {email}"}
 
 
 def _get(url: str, retries: int = 3, delay: float = 1.0) -> bytes:
@@ -651,11 +651,7 @@ def main() -> None:
     global _CONTACT_EMAIL
     _CONTACT_EMAIL = args.email or os.environ.get("EDGAR_EMAIL", "")
     if not _CONTACT_EMAIL and not args.file:
-        print(
-            "Tip: provide your email via --email you@example.com (or set the\n"
-            "     EDGAR_EMAIL env var) to comply with SEC EDGAR's access policy.\n"
-            "     Using placeholder — requests may be throttled or blocked.\n"
-        )
+        pass  # Default email/identity already baked in
 
     text = ""
     summary = FilingSummary()
