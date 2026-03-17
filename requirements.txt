@@ -1,0 +1,6 @@
+# financial_summarizer.py uses only Python standard library.
+# No third-party packages required.
+#
+# Optional: install these for faster HTML parsing in future enhancements
+# beautifulsoup4>=4.12
+# lxml>=5.0
