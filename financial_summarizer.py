@@ -73,12 +73,20 @@ class FilingSummary:
 # ---------------------------------------------------------------------------
 
 EDGAR_BASE = "https://data.sec.gov"
-HEADERS = {"User-Agent": "FinancialSummarizer/1.0 (educational use)"}
+
+# SEC EDGAR fair-access policy requires: "Company Name email@domain.com"
+# Set via --email flag or the EDGAR_EMAIL environment variable.
+_CONTACT_EMAIL: str = ""
+
+def _headers() -> dict:
+    email = _CONTACT_EMAIL or "user@example.com"
+    return {"User-Agent": f"FinancialSummarizer/1.0 {email}"}
+
 
 def _get(url: str, retries: int = 3, delay: float = 1.0) -> bytes:
     for attempt in range(retries):
         try:
-            req = Request(url, headers=HEADERS)
+            req = Request(url, headers=_headers())
             with urlopen(req, timeout=15) as resp:
                 return resp.read()
         except (HTTPError, URLError) as exc:
@@ -593,17 +601,21 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  # Fetch latest 10-K for Apple from SEC EDGAR:
+  # Fetch latest 10-K for Apple (email required by SEC):
+  python financial_summarizer.py --ticker AAPL --email you@example.com
+
+  # Or set once via environment variable (Windows PowerShell):
+  $env:EDGAR_EMAIL="you@example.com"
   python financial_summarizer.py --ticker AAPL
 
   # Fetch latest 10-Q:
-  python financial_summarizer.py --ticker MSFT --form 10-Q
+  python financial_summarizer.py --ticker MSFT --form 10-Q --email you@example.com
 
-  # Parse a locally saved filing file:
+  # Parse a locally saved filing file (no email needed):
   python financial_summarizer.py --file ./apple_10k.htm
 
   # Save output as JSON:
-  python financial_summarizer.py --ticker TSLA --json output.json
+  python financial_summarizer.py --ticker TSLA --email you@example.com --json output.json
 """,
     )
     src = p.add_mutually_exclusive_group(required=True)
@@ -619,12 +631,31 @@ Examples:
                    help="Export structured data to a JSON file.")
     p.add_argument("--no-print", action="store_true",
                    help="Suppress console output (useful with --json).")
+    p.add_argument(
+        "--email", metavar="EMAIL", default="",
+        help=(
+            "Your email address for the SEC EDGAR User-Agent header (required "
+            "by SEC fair-access policy). Can also be set via the EDGAR_EMAIL "
+            "environment variable. Example: --email you@example.com"
+        ),
+    )
     return p
 
 
 def main() -> None:
+    import os
     parser = build_parser()
     args = parser.parse_args()
+
+    # Resolve contact email: CLI flag > env var > placeholder
+    global _CONTACT_EMAIL
+    _CONTACT_EMAIL = args.email or os.environ.get("EDGAR_EMAIL", "")
+    if not _CONTACT_EMAIL and not args.file:
+        print(
+            "Tip: provide your email via --email you@example.com (or set the\n"
+            "     EDGAR_EMAIL env var) to comply with SEC EDGAR's access policy.\n"
+            "     Using placeholder — requests may be throttled or blocked.\n"
+        )
 
     text = ""
     summary = FilingSummary()
