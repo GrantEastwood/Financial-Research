@@ -115,13 +115,14 @@ def get_filings(cik: str, form_type: str = "10-K", count: int = 1) -> list[dict]
     data = json.loads(_get(url))
     filings = data.get("filings", {}).get("recent", {})
 
-    forms   = filings.get("form", [])
-    dates   = filings.get("filingDate", [])
-    accnums = filings.get("accessionNumber", [])
-    periods = filings.get("reportDate", [])
+    forms        = filings.get("form", [])
+    dates        = filings.get("filingDate", [])
+    accnums      = filings.get("accessionNumber", [])
+    periods      = filings.get("reportDate", [])
+    primary_docs = filings.get("primaryDocument", [])
 
     results = []
-    for form, date, accnum, period in zip(forms, dates, accnums, periods):
+    for form, date, accnum, period, primary_doc in zip(forms, dates, accnums, periods, primary_docs):
         if form == form_type:
             results.append({
                 "form": form,
@@ -130,45 +131,27 @@ def get_filings(cik: str, form_type: str = "10-K", count: int = 1) -> list[dict]
                 "period": period,
                 "company": data.get("name", ""),
                 "cik": cik,
+                "primary_doc": primary_doc,
             })
             if len(results) >= count:
                 break
     return results
 
 
-def fetch_filing_text(cik: str, accession: str) -> str:
+def fetch_filing_text(cik: str, accession: str, primary_doc: str = "") -> str:
     """Download the primary document text for a filing."""
-    idx_url = (
-        f"{EDGAR_BASE}/Archives/edgar/full-index/"
-        f"{accession[:4]}/{accession[4:6]}/{accession[6:8]}/"
-        f"{accession}/{accession}-index.json"
-    )
-    # Fallback: filing index
-    idx_url2 = (
-        f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany"
-        f"&CIK={cik}&type=10-K&dateb=&owner=include&count=5"
-    )
+    base = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession}"
     try:
-        formatted_accession = f"{accession[:10]}-{accession[10:12]}-{accession[12:]}"
-        idx_url = (
-            f"https://www.sec.gov/Archives/edgar/data/"
-            f"{int(cik)}/{accession}/{formatted_accession}-index.json"
-        )
-        index_data = json.loads(_get(idx_url))
-        documents = index_data.get("directory", {}).get("item", [])
-        # Prefer .htm or .txt primary document
-        primary = None
-        for doc in documents:
+        if primary_doc:
+            return _get(f"{base}/{primary_doc}").decode("utf-8", errors="replace")
+
+        # Fallback: parse the filing index JSON to find the primary document
+        formatted = f"{accession[:10]}-{accession[10:12]}-{accession[12:]}"
+        index_data = json.loads(_get(f"{base}/{formatted}-index.json"))
+        for doc in index_data.get("directory", {}).get("item", []):
             name = doc.get("name", "")
             if name.endswith((".htm", ".html", ".txt")) and "index" not in name.lower():
-                primary = name
-                break
-        if primary:
-            doc_url = (
-                f"https://www.sec.gov/Archives/edgar/data/"
-                f"{int(cik)}/{accession}/{primary}"
-            )
-            return _get(doc_url).decode("utf-8", errors="replace")
+                return _get(f"{base}/{name}").decode("utf-8", errors="replace")
     except Exception as exc:
         print(f"  Warning: could not fetch filing document ({exc})")
     return ""
@@ -703,7 +686,7 @@ def main() -> None:
         print(f"Downloading filing document...")
 
         try:
-            text = fetch_filing_text(cik, filing["accession"])
+            text = fetch_filing_text(cik, filing["accession"], filing.get("primary_doc", ""))
         except Exception as e:
             print(f"Warning: could not download full document ({e}). Partial data only.")
             text = ""
